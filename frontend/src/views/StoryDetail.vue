@@ -18,12 +18,18 @@
       <template v-else>
         <header class="story-header card">
           <div class="header-top">
-            <h1 class="story-title">{{ story.title }}</h1>
-            <span
-              :class="['tag', story.locked ? 'tag-success' : 'tag-warning']"
-            >
-              {{ story.locked ? '已完结' : '接龙中' }}
-            </span>
+            <div class="header-title-group">
+              <h1 class="story-title">{{ story.title }}</h1>
+              <span
+                :class="['tag', story.locked ? 'tag-success' : 'tag-warning']"
+              >
+                {{ story.locked ? '已完结' : '接龙中' }}
+              </span>
+            </div>
+            <button class="btn-export" @click="handleExport">
+              <span class="export-icon">📥</span>
+              导出故事
+            </button>
           </div>
           <div v-if="story.locked && story.lockedReason" class="lock-reason">
             🔒 {{ story.lockedReason }}
@@ -157,7 +163,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../api.js'
-import { formatTime } from '../utils.js'
+import { formatTime, formatFullTime } from '../utils.js'
 
 const props = defineProps({
   id: { type: String, required: true }
@@ -248,6 +254,73 @@ function scrollToTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+function generateExportText() {
+  if (!story.value) return ''
+  
+  const lines = []
+  
+  lines.push('='.repeat(60))
+  lines.push(`标题：${story.value.title}`)
+  lines.push(`状态：${story.value.locked ? '已完结' : '接龙中'}`)
+  lines.push(`创建时间：${formatFullTime(story.value.createdAt)}`)
+  lines.push(`最后更新：${formatFullTime(story.value.updatedAt)}`)
+  lines.push(`参与人数：${story.value.participantCount} / ${story.value.maxParticipants} 人`)
+  lines.push(`接龙段数：${story.value.entryCount} 段`)
+  lines.push(`总字数：${story.value.totalChars} / ${story.value.maxChars} 字`)
+  
+  if (story.value.locked && story.value.lockedReason) {
+    lines.push(`完结原因：${story.value.lockedReason}`)
+  }
+  
+  lines.push('='.repeat(60))
+  lines.push('')
+  lines.push('【接龙作者名单】')
+  
+  const authors = [...new Set(story.value.entries.map(e => e.author))]
+  authors.forEach((author, idx) => {
+    const authorEntries = story.value.entries.filter(e => e.author === author)
+    lines.push(`  ${idx + 1}. ${author}（共 ${authorEntries.length} 段）`)
+  })
+  
+  lines.push('')
+  lines.push('='.repeat(60))
+  lines.push('【故事正文】')
+  lines.push('')
+  
+  story.value.entries.forEach((entry) => {
+    lines.push(`--- 第 ${entry.order} 棒 ---`)
+    lines.push(`作者：${entry.author}`)
+    lines.push(`时间：${formatFullTime(entry.createdAt)}`)
+    lines.push('')
+    lines.push(entry.content)
+    lines.push('')
+  })
+  
+  lines.push('='.repeat(60))
+  lines.push(`导出时间：${formatFullTime(Date.now())}`)
+  lines.push('='.repeat(60))
+  
+  return lines.join('\n')
+}
+
+function handleExport() {
+  const text = generateExportText()
+  if (!text) return
+  
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  
+  const link = document.createElement('a')
+  const safeTitle = story.value.title.replace(/[\\/:*?"<>|]/g, '_')
+  link.href = url
+  link.download = `${safeTitle}_${formatFullTime(Date.now()).replace(/[:\s]/g, '-')}.txt`
+  
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
 watch(() => route.params.id, loadStory)
 onMounted(loadStory)
 </script>
@@ -276,6 +349,44 @@ onMounted(loadStory)
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 12px;
+}
+
+.header-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.btn-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: white;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-export:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.btn-export:active {
+  transform: translateY(0);
+}
+
+.export-icon {
+  font-size: 16px;
 }
 
 .story-title {
@@ -535,6 +646,14 @@ onMounted(loadStory)
   }
   .bubble-wrapper {
     max-width: calc(100% - 48px);
+  }
+  .header-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .btn-export {
+    justify-content: center;
+    width: 100%;
   }
 }
 </style>
